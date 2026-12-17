@@ -1821,10 +1821,20 @@ const SAMPLE_IMPORT = {
 /* ---------- almacenamiento ---------- */
 const KEY = "aula-niif-v1";
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
-const store = Object.assign({ progress:{}, imported:[], profile:{ name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:5 } }, load());
-if (!store.profile) store.profile = { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:5 };
-
+function save() { try { markStudy(); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+const store = Object.assign({ progress:{}, imported:[], profile:{ name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:0 } }, load());
+if (!store.profile) store.profile = { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:0 };
+/* racha: días seguidos con avance guardado (fecha local) */
+function hoyStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+function difDias(a, b) { return Math.round((new Date(b + "T00:00") - new Date(a + "T00:00")) / 864e5); }
+function markStudy() {
+  const p = store.profile; if (!p) return;
+  const t = hoyStr(); if (p.lastDay === t) return;
+  p.streak = (p.lastDay && difDias(p.lastDay, t) === 1) ? (p.streak || 0) + 1 : 1;
+  p.lastDay = t;
+}
+function rachaActual() { const p = store.profile || {}; if (!p.lastDay) return 0; return difDias(p.lastDay, hoyStr()) <= 1 ? (p.streak || 0) : 0; }
+function rachaTxt() { const n = rachaActual(); return "Racha: " + n + (n === 1 ? " día" : " días"); }
 const ui = { view:"home", mod:"marco", tab:"aprender", card:0, flipped:false, quiz:{}, examQs:null, examAns:{}, exInput:"", exResult:null, showSteps:false, impText:"", impMsg:null, confirmDel:null, catFilter:"all", navQuery:"", editingProfile:false, profMsg:null, confirmReset:false };
 function profInitials(name) {
   const parts = String(name || "CN").trim().split(/\s+/).filter(Boolean);
@@ -1958,7 +1968,7 @@ function renderCatalog() {
     const totalKnown = mods.reduce((s, m) => s + prog(m.id).known.length, 0);
     const totalCards = mods.reduce((s, m) => s + m.cards.length, 0);
     const lvl = ov >= 85 ? "CPA Lead Master" : ov >= 50 ? "Especialista Senior" : ov >= 20 ? "Analista NIIF" : "Nivel Inicial";
-    const prof = store.profile || { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:5 };
+    const prof = store.profile || { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:0 };
     stripEl.innerHTML = `<div class="home-prof-strip">
       <div class="home-prof-left">
         <div class="prof-avatar-sm"><img src="${LOGO_SRC}" data-fb="https://lh3.googleusercontent.com/aida/ALJJyrB51UZfhpvxSxk7gaRmoiO3TQS9l3BWy7khzkGbTOpk6p4vVHCh9ppPuAIgbxiAOJmc9o1i1E3JvKLHNWQgJ2uoLA_BvF1TGxf86e3IZpQDdhuqhlM0joCPm1pgiwyXKjA-zcQjsGyWdRyBkbomNaoJxR2yRi8pXloflxo8CuHbT8XMhr34QwsDbA9A8jxoa6t_kJ2LmFA69ld8pCyBDtPnuLSFDKOjrjiQAGavRLERg8UYsWrvEiPk0VMl" alt="${esc(prof.name)}"></div>
@@ -1968,7 +1978,7 @@ function renderCatalog() {
         </div>
       </div>
       <div class="home-prof-right">
-        <span class="prof-pill ok">Racha: ${prof.streak || 5} días</span>
+        <span class="prof-pill ok">${rachaTxt()}</span>
         <span class="prof-pill amber">${ov}% global</span>
         <button type="button" class="btn small primary" data-act="view" data-id="profile">Ver mi avance y logros →</button>
       </div>
@@ -2307,7 +2317,7 @@ function renderProfile() {
   const quizPct = totalQuizMax ? Math.round(100 * totalQuizBest / totalQuizMax) : 0;
 
   const lvl = ov >= 85 ? "CPA Lead Master" : ov >= 50 ? "Especialista Senior" : ov >= 20 ? "Analista NIIF" : "Nivel Inicial";
-  const prof = store.profile || { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:5 };
+  const prof = store.profile || { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:0 };
   const initials = profInitials(prof.name);
 
   const catGroups = [
@@ -2348,7 +2358,7 @@ function renderProfile() {
           <span class="prof-lvl">${esc(lvl)} · ${ov}% global</span>
         </div>
         <div class="prof-pills">
-          <span class="prof-pill ok">Racha: ${prof.streak || 5} días</span>
+          <span class="prof-pill ok">${rachaTxt()}</span>
           <span class="prof-pill">Meta diaria: ${prof.dailyGoal || 30} min</span>
           <span class="prof-pill amber">${badges.filter(b => b.ok).length}/${badges.length} logros</span>
         </div>
@@ -2550,7 +2560,7 @@ document.addEventListener("click", ev => {
     case "togglesearch": { const w = document.getElementById("appSearchWrap"); if (w) { w.hidden = !w.hidden; if (!w.hidden) { const inp = document.getElementById("globalSearch"); if (inp) inp.focus(); } } return; }
     case "view": ui.view = t.dataset.id; ui.impMsg = null; ui.confirmDel = null; ui.confirmReset = false; ui.profMsg = null; window.scrollTo({ top: 0 }); break;
     case "editprof": ui.editingProfile = !ui.editingProfile; ui.profMsg = null; break;
-    case "goal": { if (!store.profile) store.profile = { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:5 }; store.profile.dailyGoal = Number(t.dataset.val) || 30; save(); ui.profMsg = ["ok", `Meta diaria actualizada a ${store.profile.dailyGoal} minutos.`]; break; }
+    case "goal": { if (!store.profile) store.profile = { name:"Contador NIIF", role:"Especialista Contable", dailyGoal:30, streak:0 }; store.profile.dailyGoal = Number(t.dataset.val) || 30; save(); ui.profMsg = ["ok", `Meta diaria actualizada a ${store.profile.dailyGoal} minutos.`]; break; }
     case "exportprog": {
       const data = JSON.stringify({ progress: store.progress, profile: store.profile, exportedAt: new Date().toISOString() }, null, 2);
       try { navigator.clipboard.writeText(data).then(() => { ui.profMsg = ["ok", "Respaldo de tu progreso copiado al portapapeles."]; render(); }, () => { ui.profMsg = ["no", "No se pudo copiar automáticamente al portapapeles."]; render(); }); }
@@ -2591,7 +2601,7 @@ document.addEventListener("submit", ev => {
     ev.preventDefault();
     const n = (document.getElementById("profName")?.value || "").trim() || "Contador NIIF";
     const r = (document.getElementById("profRole")?.value || "").trim() || "Especialista Contable";
-    if (!store.profile) store.profile = { name:n, role:r, dailyGoal:30, streak:5 };
+    if (!store.profile) store.profile = { name:n, role:r, dailyGoal:30, streak:0 };
     store.profile.name = n; store.profile.role = r;
     save();
     ui.editingProfile = false;
